@@ -74,11 +74,9 @@ to deliver cited, streaming answers from ingested arXiv PDFs.
 
 ## Setup
 
-### 1. Clone and install
+### 1. Install dependencies
 
 ```bash
-git clone https://github.com/vijayvarma02/space-rag.git
-cd space-rag
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 cd backend && pip install -r requirements.txt
 ```
