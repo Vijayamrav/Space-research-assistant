@@ -80,7 +80,7 @@ to deliver cited, streaming answers from ingested arXiv PDFs.
 git clone https://github.com/vijayvarma02/space-rag.git
 cd space-rag
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+cd backend && pip install -r requirements.txt
 ```
 
 > **GPU-less machines** — install the CPU-only PyTorch build first to avoid a
@@ -126,13 +126,13 @@ pc.create_index(
 ### 4. Run the API
 
 ```bash
-uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
+cd backend && uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
 ### 5. Run the tests
 
 ```bash
-pytest tests/ -v
+cd backend && pytest tests/ -v
 ```
 
 ---
@@ -230,21 +230,24 @@ All models are free-tier on [openrouter.ai](https://openrouter.ai).  Paid models
 ## Project Structure
 
 ```
-space-rag/
-├── ingestion/
-│   ├── loader.py        # PDF → page dicts with metadata
-│   ├── chunker.py       # Recursive splitting, 512 tokens, 50 overlap
-│   └── embedder.py      # OpenAI embed + Pinecone upsert (batch 100)
-├── retrieval/
-│   ├── hybrid_search.py # BM25 + Pinecone dense + RRF fusion
-│   └── reranker.py      # CrossEncoder reranking, top-20 → top-5
-├── generation/
-│   ├── prompt.py        # System/user prompt with [SOURCE_N] injection
-│   └── generator.py     # OpenRouter streaming + citation extraction
-├── api/
-│   └── main.py          # FastAPI: /ingest, /query, /health
-├── tests/               # pytest unit tests (all external APIs mocked)
-├── config.py            # All env vars and constants
-├── requirements.txt
-└── .env.example
+├── backend/
+│   ├── ingestion/
+│   │   ├── loader.py        # PDF → page dicts with metadata
+│   │   ├── chunker.py       # Recursive splitting, 512 tokens, 50 overlap
+│   │   └── embedder.py      # Local ST embed + Pinecone upsert (batch 100)
+│   ├── retrieval/
+│   │   ├── hybrid_search.py # BM25 + Pinecone dense + RRF fusion
+│   │   └── reranker.py      # CrossEncoder reranking, top-20 → top-5
+│   ├── generation/
+│   │   ├── prompt.py        # System/user prompt with [SOURCE_N] injection
+│   │   └── generator.py     # OpenRouter streaming + citation extraction
+│   ├── api/
+│   │   └── main.py          # FastAPI: /ingest, /query, /health
+│   ├── tests/               # pytest unit tests (all external APIs mocked)
+│   ├── config.py            # All env vars and constants
+│   ├── requirements.txt
+│   └── .env.example
+├── frontend/                # Frontend application (coming soon)
+├── .gitignore
+└── README.md
 ```
