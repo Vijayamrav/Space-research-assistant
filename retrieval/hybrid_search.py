@@ -3,17 +3,29 @@
 from typing import Any
 
 import structlog
-from openai import AsyncOpenAI
 from pinecone import Pinecone
 from rank_bm25 import BM25Okapi
+from sentence_transformers import SentenceTransformer
 
-from config import OPENAI_API_KEY, PINECONE_API_KEY, PINECONE_INDEX_NAME, TOP_K_RETRIEVAL
+import config
 
 logger = structlog.get_logger(__name__)
 
-EMBED_MODEL = "text-embedding-3-small"
 RRF_K = 60  # rank-smoothing constant from the original RRF paper
 PINECONE_INIT_TOP_K = 10_000  # max vectors to load for BM25 corpus on startup
+
+# Module-level model instance — shared with embedder to avoid double-loading.
+_model: SentenceTransformer | None = None
+
+
+def _get_model() -> SentenceTransformer:
+    """Return the shared SentenceTransformer model, loading it on first call."""
+    global _model
+    if _model is None:
+        logger.info("embedding_model_loading", model=config.EMBEDDING_MODEL)
+        _model = SentenceTransformer(config.EMBEDDING_MODEL)
+        logger.info("embedding_model_ready", model=config.EMBEDDING_MODEL)
+    return _model
 
 
 class HybridSearcher:
@@ -26,9 +38,8 @@ class HybridSearcher:
 
     def __init__(self) -> None:
         """Instantiate clients; call :meth:`initialize` before searching."""
-        self._openai = AsyncOpenAI(api_key=OPENAI_API_KEY)
-        self._pc = Pinecone(api_key=PINECONE_API_KEY)
-        self._index = self._pc.Index(PINECONE_INDEX_NAME)
+        self._pc = Pinecone(api_key=config.PINECONE_API_KEY)
+        self._index = self._pc.Index(config.PINECONE_INDEX_NAME)
         self._bm25: BM25Okapi | None = None
         self._corpus_metadata: list[dict[str, Any]] = []
 
@@ -38,12 +49,12 @@ class HybridSearcher:
         Must be called once before :meth:`search` is used.  Safe to call
         again to refresh the index after new documents are ingested.
         """
-        logger.info("bm25_index_initializing", index=PINECONE_INDEX_NAME)
+        logger.info("bm25_index_initializing", index=config.PINECONE_INDEX_NAME)
 
         try:
             # Query with a zero vector to enumerate stored texts.
             # Pinecone supports up to 10 000 results per query.
-            dummy_vector = [0.0] * 1536
+            dummy_vector = [0.0] * config.PINECONE_DIMENSION
             results = self._index.query(
                 vector=dummy_vector,
                 top_k=PINECONE_INIT_TOP_K,
@@ -64,7 +75,7 @@ class HybridSearcher:
             self._bm25 = None
             logger.warning("bm25_index_empty_corpus")
 
-    async def search(self, query: str, top_k: int = TOP_K_RETRIEVAL) -> list[dict[str, Any]]:
+    async def search(self, query: str, top_k: int = config.TOP_K_RETRIEVAL) -> list[dict[str, Any]]:
         """Run hybrid search and return RRF-fused results.
 
         Args:
@@ -75,12 +86,9 @@ class HybridSearcher:
             List of metadata dicts sorted by descending RRF score.  Each dict
             contains all Pinecone metadata fields plus ``rrf_score``.
         """
-        # 1. Embed the query
-        embed_response = await self._openai.embeddings.create(
-            model=EMBED_MODEL,
-            input=[query],
-        )
-        query_vector = embed_response.data[0].embedding
+        # 1. Embed the query locally
+        model = _get_model()
+        query_vector: list[float] = model.encode([query]).tolist()[0]
 
         # 2. Dense retrieval via Pinecone
         dense_response = self._index.query(

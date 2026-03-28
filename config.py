@@ -12,15 +12,21 @@ load_dotenv()
 # ---------------------------------------------------------------------------
 # API keys
 # ---------------------------------------------------------------------------
-OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
 OPENROUTER_API_KEY: str = os.getenv("OPENROUTER_API_KEY", "")
 PINECONE_API_KEY: str = os.getenv("PINECONE_API_KEY", "")
+
+# ---------------------------------------------------------------------------
+# Embeddings (local, no API key required)
+# ---------------------------------------------------------------------------
+EMBEDDING_MODEL: str = os.getenv(
+    "EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2"
+)
 
 # ---------------------------------------------------------------------------
 # Pinecone
 # ---------------------------------------------------------------------------
 PINECONE_INDEX_NAME: str = os.getenv("PINECONE_INDEX_NAME", "space-research")
-PINECONE_DIMENSION: int = int(os.getenv("PINECONE_DIMENSION", "1536"))
+PINECONE_DIMENSION: int = int(os.getenv("PINECONE_DIMENSION", "384"))
 
 # ---------------------------------------------------------------------------
 # OpenRouter / LLM

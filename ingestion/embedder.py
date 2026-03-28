@@ -4,28 +4,35 @@ from pathlib import Path
 from typing import Any
 
 import structlog
-from openai import AsyncOpenAI
 from pinecone import Pinecone
+from sentence_transformers import SentenceTransformer
 
-from config import (
-    OPENAI_API_KEY,
-    PINECONE_API_KEY,
-    PINECONE_INDEX_NAME,
-)
+import config
 
 logger = structlog.get_logger(__name__)
 
-EMBED_MODEL = "text-embedding-3-small"
-BATCH_SIZE = 100  # chunks per OpenAI API call
+BATCH_SIZE = 100  # chunks per encoding call
+
+# Module-level model instance — loaded once, reused across calls.
+_model: SentenceTransformer | None = None
+
+
+def _get_model() -> SentenceTransformer:
+    """Return the shared SentenceTransformer model, loading it on first call."""
+    global _model
+    if _model is None:
+        logger.info("embedding_model_loading", model=config.EMBEDDING_MODEL)
+        _model = SentenceTransformer(config.EMBEDDING_MODEL)
+        logger.info("embedding_model_ready", model=config.EMBEDDING_MODEL)
+    return _model
 
 
 async def embed_and_upsert(chunks: list[dict[str, Any]]) -> int:
-    """Embed chunks with OpenAI and upsert vectors to Pinecone.
+    """Embed chunks locally with SentenceTransformer and upsert vectors to Pinecone.
 
-    Processes chunks in batches of :data:`BATCH_SIZE` to stay within
-    OpenAI rate limits. Each vector is stored with its full metadata
-    so that the retrieval layer can reconstruct results without
-    additional lookups.
+    Processes chunks in batches of :data:`BATCH_SIZE`. Each vector is stored
+    with its full metadata so that the retrieval layer can reconstruct results
+    without additional lookups.
 
     Args:
         chunks: List of chunk dicts from :func:`ingestion.chunker.chunk_pages`.
@@ -34,11 +41,11 @@ async def embed_and_upsert(chunks: list[dict[str, Any]]) -> int:
         Total number of vectors successfully upserted.
 
     Raises:
-        Exception: Propagates any OpenAI or Pinecone errors to the caller.
+        Exception: Propagates any Pinecone errors to the caller.
     """
-    openai_client = AsyncOpenAI(api_key=OPENAI_API_KEY)
-    pc = Pinecone(api_key=PINECONE_API_KEY)
-    index = pc.Index(PINECONE_INDEX_NAME)
+    model = _get_model()
+    pc = Pinecone(api_key=config.PINECONE_API_KEY)
+    index = pc.Index(config.PINECONE_INDEX_NAME)
 
     total_upserted = 0
 
@@ -46,13 +53,10 @@ async def embed_and_upsert(chunks: list[dict[str, Any]]) -> int:
         batch = chunks[batch_start : batch_start + BATCH_SIZE]
         texts = [c["text"] for c in batch]
 
-        response = await openai_client.embeddings.create(
-            model=EMBED_MODEL,
-            input=texts,
-        )
+        embeddings: list[list[float]] = model.encode(texts).tolist()
 
         vectors = []
-        for j, embedding_obj in enumerate(response.data):
+        for j, embedding in enumerate(embeddings):
             chunk = batch[j]
             source_stem = Path(chunk["source_file"]).stem
             vector_id = f"{source_stem}_{chunk['chunk_index']}"
@@ -71,7 +75,7 @@ async def embed_and_upsert(chunks: list[dict[str, Any]]) -> int:
             vectors.append(
                 {
                     "id": vector_id,
-                    "values": embedding_obj.embedding,
+                    "values": embedding,
                     "metadata": metadata,
                 }
             )
@@ -89,6 +93,6 @@ async def embed_and_upsert(chunks: list[dict[str, Any]]) -> int:
     logger.info(
         "embed_upsert_complete",
         total_vectors=total_upserted,
-        index=PINECONE_INDEX_NAME,
+        index=config.PINECONE_INDEX_NAME,
     )
     return total_upserted

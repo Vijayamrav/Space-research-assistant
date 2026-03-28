@@ -1,7 +1,7 @@
 # Space Research RAG Pipeline
 
 A production-quality Retrieval-Augmented Generation (RAG) system purpose-built for
-space science papers. It combines OpenAI embeddings, Pinecone vector search, BM25
+space science papers. It combines local sentence-transformer embeddings, Pinecone vector search, BM25
 sparse retrieval, cross-encoder reranking, and a free LLaMA 3.1 model via OpenRouter
 to deliver cited, streaming answers from ingested arXiv PDFs.
 
@@ -12,7 +12,7 @@ to deliver cited, streaming answers from ingested arXiv PDFs.
 ```
 ┌──────────┐   ┌──────────┐   ┌──────────┐   ┌─────────────────┐
 │  PDF     │──▶│  Loader  │──▶│ Chunker  │──▶│    Embedder     │
-│ (arXiv)  │   │(PyMuPDF) │   │ 512 tok  │   │ text-embed-3-sm │
+│ (arXiv)  │   │(PyMuPDF) │   │ 512 tok  │   │  all-MiniLM-L6  │
 └──────────┘   └──────────┘   └──────────┘   └────────┬────────┘
                                                         │  upsert
                                                         ▼
@@ -61,7 +61,7 @@ to deliver cited, streaming answers from ingested arXiv PDFs.
 |---|---|
 | PDF Parsing | PyMuPDF (`fitz`) |
 | Chunking | LangChain `RecursiveCharacterTextSplitter` |
-| Embeddings | OpenAI `text-embedding-3-small` (1536-dim) |
+| Embeddings | `sentence-transformers/all-MiniLM-L6-v2` (384-dim, local) |
 | Vector Store | Pinecone (serverless, cosine metric) |
 | Sparse Search | `rank_bm25` (BM25Okapi, in-memory) |
 | Fusion | Reciprocal Rank Fusion (RRF, k=60) |
@@ -94,7 +94,7 @@ pip install -r requirements.txt
 
 ```bash
 cp .env.example .env
-# Fill in OPENAI_API_KEY, OPENROUTER_API_KEY, PINECONE_API_KEY
+# Fill in OPENROUTER_API_KEY, PINECONE_API_KEY
 ```
 
 ### 3. Create the Pinecone index
@@ -105,7 +105,7 @@ these settings:
 | Setting | Value |
 |---|---|
 | Index name | `space-research` |
-| Dimensions | `1536` |
+| Dimensions | `384` |
 | Metric | `cosine` |
 | Deployment | Serverless (free tier) |
 
@@ -117,7 +117,7 @@ from pinecone import Pinecone, ServerlessSpec
 pc = Pinecone(api_key="YOUR_PINECONE_API_KEY")
 pc.create_index(
     name="space-research",
-    dimension=1536,
+    dimension=384,
     metric="cosine",
     spec=ServerlessSpec(cloud="aws", region="us-east-1"),
 )

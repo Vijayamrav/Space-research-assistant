@@ -1,5 +1,4 @@
 # Core AI / ML
-openai>=1.30.0
 sentence-transformers>=2.7.0
 
 # Vector store
